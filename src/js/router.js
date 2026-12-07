@@ -72,6 +72,10 @@ function render() {
   }
 
   app.innerHTML = `${header}<main>${content}</main>${footer}`;
+  const currentYear = app.querySelector("[data-current-year]");
+  if (currentYear) {
+    currentYear.textContent = String(new Date().getFullYear());
+  }
   document.title = `${page.title} | Cook the World`;
 
   for (const link of app.querySelectorAll("nav a")) {
@@ -84,7 +88,9 @@ function render() {
   app.querySelector("main h1")?.focus({ preventScroll: true });
 
   if (routeName === "home") {
-    cleanupCurrentView = mountHomePage(app);
+    const page = Number(query.get("page") || "1");
+    const search = query.get("search") || "";
+    cleanupCurrentView = mountHomePage(app, page, search);
   } else if (routeName === "cuisine") {
     cleanupCurrentView = mountCuisinePage(app, area, countryFallback);
   }

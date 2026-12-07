@@ -6,6 +6,8 @@ import {
 import { getCountryCodeForCuisine } from "./cuisineMap.js";
 import { fetchCuisines } from "./mealdb.js";
 
+let cuisinesRequest;
+
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -20,17 +22,95 @@ function escapeHTML(value) {
   });
 }
 
-export function mountHomePage(root) {
+function getHomePageUrl(page, searchTerm) {
+  const query = new URLSearchParams({ page: String(page) });
+  if (searchTerm) {
+    query.set("search", searchTerm);
+  }
+
+  return `#/home?${query.toString()}`;
+}
+
+function fetchCuisineList() {
+  if (!cuisinesRequest) {
+    cuisinesRequest = fetchCuisines().catch((error) => {
+      cuisinesRequest = undefined;
+      throw error;
+    });
+  }
+
+  return cuisinesRequest;
+}
+
+async function fetchPaginationPerPage() {
+  let response;
+  try {
+    response = await fetch("/json/pagination.json");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Pagination config network request failed: ${message}`);
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Pagination config request failed with HTTP ${response.status}.`,
+    );
+  }
+
+  let config;
+  try {
+    config = await response.json();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Pagination config returned invalid JSON: ${message}`);
+  }
+
+  if (!Number.isInteger(config?.PerPage) || config.PerPage < 1) {
+    throw new Error(
+      "Pagination config must define PerPage as a positive integer.",
+    );
+  }
+
+  return config.PerPage;
+}
+
+export function mountHomePage(root, initialPage = 1, initialSearch = "") {
   const searchInput = root.querySelector("#cuisine-search");
   const cuisineStatus = root.querySelector("#cuisine-status");
   const countryGrid = root.querySelector("#country-grid");
+  const pagination = root.querySelector("#cuisine-pagination");
+  const pageStatus = root.querySelector("#cuisine-page-status");
+  const previousLink = root.querySelector("#cuisine-previous-page");
+  const nextLink = root.querySelector("#cuisine-next-page");
+  const lastLink = root.querySelector("#cuisine-last-page");
 
-  if (!searchInput || !cuisineStatus || !countryGrid) {
+  if (
+    !searchInput ||
+    !cuisineStatus ||
+    !countryGrid ||
+    !pagination ||
+    !pageStatus ||
+    !previousLink ||
+    !nextLink ||
+    !lastLink
+  ) {
     throw new Error("Home cuisine grid elements are missing.");
   }
 
+  let pageSize;
   let cuisines = [];
+  const parsedPage = Number(initialPage);
+  let currentPage =
+    Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   let isMounted = true;
+  searchInput.value = initialSearch;
+
+  function setPageLink(link, url) {
+    link.href = url || "#/home";
+    link.setAttribute("aria-disabled", String(!url));
+    link.tabIndex = url ? 0 : -1;
+    link.classList.toggle("is-disabled", !url);
+  }
 
   function handleFlagError(event) {
     const image = event.target;
@@ -47,24 +127,64 @@ export function mountHomePage(root) {
   }
 
   function renderCountries() {
-    const query = searchInput.value.trim().toLocaleLowerCase();
+    const searchTerm = searchInput.value.trim();
+    const query = searchTerm.toLocaleLowerCase();
     const filteredCuisines = cuisines.filter((cuisine) => {
       const countryName = cuisine.strCountry || "";
       return `${cuisine.strArea} ${countryName}`
         .toLocaleLowerCase()
         .includes(query);
     });
-
-    cuisineStatus.textContent = query
-      ? `Showing ${filteredCuisines.length} of ${cuisines.length} cuisines.`
-      : `${cuisines.length} cuisines available.`;
+    const pageCount = Math.ceil(filteredCuisines.length / pageSize);
 
     if (filteredCuisines.length === 0) {
-      countryGrid.innerHTML = "<p>No cuisines match that name.</p>";
+      cuisineStatus.textContent = query
+        ? `No matches. ${cuisines.length} cuisines available.`
+        : "No cuisines available.";
+      countryGrid.innerHTML = query
+        ? "<p>No cuisines match that name.</p>"
+        : "<p>No cuisines available.</p>";
+      pagination.hidden = true;
       return;
     }
 
-    countryGrid.innerHTML = filteredCuisines
+    currentPage = Math.max(1, Math.min(currentPage, pageCount));
+    const pageData = {
+      Count: filteredCuisines.length,
+      Page: currentPage,
+      PerPage: pageSize,
+      NextPageUrl:
+        currentPage < pageCount
+          ? getHomePageUrl(currentPage + 1, searchTerm)
+          : null,
+      LastPageUrl:
+        pageCount > 1 ? getHomePageUrl(pageCount, searchTerm) : null,
+      Result: filteredCuisines.slice(
+        (currentPage - 1) * pageSize,
+        currentPage * pageSize,
+      ),
+    };
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageData.Result.length;
+    const countLabel = query
+      ? `${pageData.Count} matching cuisines`
+      : `${pageData.Count} cuisines`;
+
+    cuisineStatus.textContent = `Showing ${startIndex + 1}-${endIndex} of ${countLabel}.`;
+    pagination.hidden = pageCount <= 1;
+    pageStatus.textContent = `Page ${pageData.Page} of ${pageCount}`;
+    setPageLink(
+      previousLink,
+      pageData.Page > 1
+        ? getHomePageUrl(pageData.Page - 1, searchTerm)
+        : null,
+    );
+    setPageLink(nextLink, pageData.NextPageUrl);
+    lastLink.hidden =
+      !pageData.LastPageUrl || pageData.Page === pageCount;
+    setPageLink(lastLink, pageData.LastPageUrl);
+
+    countryGrid.innerHTML = pageData.Result
       .map((cuisine) => {
         const area = cuisine.strArea.trim();
         const countryName = cuisine.strCountry || "Unknown";
@@ -99,12 +219,25 @@ export function mountHomePage(root) {
       .join("");
   }
 
+  function handleSearchInput() {
+    currentPage = 1;
+    window.history.replaceState(
+      null,
+      "",
+      getHomePageUrl(currentPage, searchInput.value.trim()),
+    );
+    renderCountries();
+  }
+
   async function loadCuisines() {
     cuisineStatus.textContent = "Loading cuisines...";
     countryGrid.replaceChildren();
 
     try {
-      const result = await fetchCuisines();
+      const [configuredPageSize, result] = await Promise.all([
+        fetchPaginationPerPage(),
+        fetchCuisineList(),
+      ]);
 
       if (!Array.isArray(result)) {
         throw new Error("The MealDB cuisine list was empty or invalid.");
@@ -114,6 +247,7 @@ export function mountHomePage(root) {
         return;
       }
 
+      pageSize = configuredPageSize;
       cuisines = result.filter(
         (cuisine) =>
           cuisine && typeof cuisine.strArea === "string" && cuisine.strArea.trim(),
@@ -125,17 +259,17 @@ export function mountHomePage(root) {
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      cuisineStatus.textContent = `Could not load cuisines: ${message}`;
+      cuisineStatus.textContent = `Could not load Home data: ${message}`;
     }
   }
 
-  searchInput.addEventListener("input", renderCountries);
+  searchInput.addEventListener("input", handleSearchInput);
   countryGrid.addEventListener("error", handleFlagError, true);
   loadCuisines();
 
   return () => {
     isMounted = false;
-    searchInput.removeEventListener("input", renderCountries);
+    searchInput.removeEventListener("input", handleSearchInput);
     countryGrid.removeEventListener("error", handleFlagError, true);
   };
 }

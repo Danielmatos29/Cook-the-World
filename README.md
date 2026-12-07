@@ -30,10 +30,14 @@ browser back and forward buttons:
 router in `src/js/router.js`. They are HTML rather than EJS because this project
 uses Vite without a server-side EJS renderer.
 
-The Home view loads cuisine areas live from TheMealDB and filters the cards by
-cuisine or country name. Country names are resolved to ISO codes and flag PNGs
-are loaded from FlagCDN; unsupported names or failed images use an emoji
-fallback.
+The Home view loads cuisine areas live from TheMealDB, filters by cuisine or
+country name, and shows up to the configured number of cards per page. Set
+`PerPage` in `src/public/json/pagination.json` to adjust the page size. Since
+TheMealDB returns the full cuisine list rather than paginated responses, the
+client builds page results and `Count`, `Page`, `PerPage`, `NextPageUrl`, and
+`LastPageUrl` metadata. Page and search state are included in bookmarkable hash
+URLs. Flag images load lazily from FlagCDN using ISO codes resolved from the
+country names; unsupported names or failed images use an emoji fallback.
 Selecting a cuisine opens its hash route, where dishes and meal photos load
 from TheMealDB. If the area name has no matches, the app retries with the
 country name supplied by TheMealDB's cuisine list.
