@@ -4,7 +4,7 @@ const API_BASE_URL = "https://api.restcountries.com/countries/v5/";
 const COUNTRY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const COUNTRY_FIELDS =
   "names.common,codes.alpha_2,flag.emoji,capitals,region,languages,population";
-const API_KEY = import.meta.env.VITE_RESTCOUNTRIES_API_KEY?.trim() || "";
+const API_KEY = "rc_live_a6c27b7c693642e1b6018513f105c4de";
 
 const countryNameAliases = Object.freeze({
   benin: "BJ",
