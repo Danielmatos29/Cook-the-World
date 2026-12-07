@@ -1,0 +1,27 @@
+<section id="home" aria-labelledby="home-title">
+  <picture class="home-banner" aria-hidden="true">
+    <source
+      media="(max-width: 47.999rem)"
+      srcset="/images/banners/banner-sm.jpg"
+    />
+    <img src="/images/banners/banner.jpg" alt="" fetchpriority="high" />
+  </picture>
+  <h1 id="home-title" tabindex="-1">Discover the world through food</h1>
+  <p>Explore cuisines, follow recipes, and save your favorites.</p>
+  <a href="#/cuisine/Italian">Explore cuisines</a>
+</section>
+
+<section id="country-browser" aria-labelledby="country-browser-title">
+  <h2 id="country-browser-title" tabindex="-1">Explore cuisines around the world</h2>
+  <p>Choose a cuisine to discover dishes from its country.</p>
+  <label for="cuisine-search">Filter by cuisine or country name</label>
+  <input
+    id="cuisine-search"
+    type="search"
+    placeholder="Try Italian or Italy"
+    autocomplete="off"
+    aria-controls="country-grid"
+  />
+  <p id="cuisine-status" role="status" aria-live="polite">Loading cuisines...</p>
+  <div id="country-grid" class="country-grid"></div>
+</section>
