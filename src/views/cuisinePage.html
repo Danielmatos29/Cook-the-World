@@ -1,8 +1,42 @@
 <section id="cuisine" aria-labelledby="cuisine-title">
-  <h1 id="cuisine-title" tabindex="-1">Explore {{area}} cuisine</h1>
-  <p>Choose a dish to view its recipe.</p>
-  <p id="cuisine-status" role="status" aria-live="polite">
-    Loading {{area}} dishes...
-  </p>
-  <div id="cuisine-content" class="dish-grid"></div>
+  <div class="country-page-layout">
+    <div class="country-page-main">
+      <h1 id="cuisine-title" tabindex="-1">Explore {{area}} cuisine</h1>
+      <p>Choose a dish to view its recipe.</p>
+      <button
+        id="surprise-cuisine"
+        class="surprise-me-button"
+        type="button"
+        disabled
+      >
+        Surprise me
+      </button>
+      <label class="cuisine-dish-search-label" for="cuisine-dish-search">
+        Search dishes
+      </label>
+      <input
+        id="cuisine-dish-search"
+        class="cuisine-dish-search"
+        type="search"
+        placeholder="Search by dish name"
+        aria-controls="cuisine-content"
+        aria-describedby="cuisine-search-hint"
+      />
+      <p id="cuisine-search-hint" class="cuisine-search-hint">
+        Search within this cuisine.
+      </p>
+      <div
+        id="cuisine-category-filters"
+        class="category-filter-chips"
+        role="group"
+        aria-label="Filter dishes by category"
+      ></div>
+      <p id="cuisine-status" role="status" aria-live="polite">
+        Loading {{area}} dishes...
+      </p>
+      <p id="cuisine-favorite-status" role="status" aria-live="polite"></p>
+      <div id="cuisine-content" class="dish-grid"></div>
+    </div>
+    <aside class="country-profile" data-country-profile></aside>
+  </div>
 </section>

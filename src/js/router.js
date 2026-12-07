@@ -6,7 +6,9 @@ import homePage from "../views/homePage.html?raw";
 import passportPage from "../views/passportPage.html?raw";
 import recipePage from "../views/recipePage.html?raw";
 import { mountCuisinePage } from "./cuisine.js";
+import { mountFavoritesPage } from "./favorites.js";
 import { mountHomePage } from "./home.js";
+import { mountRecipePage } from "./recipe.js";
 
 const app = document.querySelector("#app");
 let cleanupCurrentView = () => {};
@@ -66,9 +68,6 @@ function render() {
 
   if (routeName === "cuisine") {
     content = content.replaceAll("{{area}}", escapeHTML(area));
-  } else if (routeName === "recipe") {
-    const recipeId = params[0] || "unknown";
-    content = content.replaceAll("{{recipeId}}", escapeHTML(recipeId));
   }
 
   app.innerHTML = `${header}<main>${content}</main>${footer}`;
@@ -93,6 +92,10 @@ function render() {
     cleanupCurrentView = mountHomePage(app, page, search);
   } else if (routeName === "cuisine") {
     cleanupCurrentView = mountCuisinePage(app, area, countryFallback);
+  } else if (routeName === "recipe") {
+    cleanupCurrentView = mountRecipePage(app, params[0] || "unknown");
+  } else if (routeName === "favorites") {
+    cleanupCurrentView = mountFavoritesPage(app);
   }
 }
 

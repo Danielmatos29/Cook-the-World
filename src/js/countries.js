@@ -1,5 +1,10 @@
-const API_BASE_URL = "https://restcountries.com/v3.1/alpha/";
-const COUNTRY_FIELDS = "name,flags,capital,region,languages,population";
+import { getOrFetchCached } from "./storage.js";
+
+const API_BASE_URL = "https://api.restcountries.com/countries/v5/";
+const COUNTRY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const COUNTRY_FIELDS =
+  "names.common,codes.alpha_2,flag.emoji,capitals,region,languages,population";
+const API_KEY = import.meta.env.VITE_RESTCOUNTRIES_API_KEY?.trim() || "";
 
 const countryNameAliases = Object.freeze({
   benin: "BJ",
@@ -85,44 +90,67 @@ export async function fetchCountry(code) {
     throw new TypeError("Country code must be a non-empty string.");
   }
 
-  const url = new URL(encodeURIComponent(code.trim()), API_BASE_URL);
-  url.searchParams.set("fields", COUNTRY_FIELDS);
+  const countryCode = code.trim().toUpperCase();
+  return getOrFetchCached(
+    `restcountries:country:${countryCode}`,
+    COUNTRY_CACHE_TTL_MS,
+    async () => {
+      if (!API_KEY) {
+        throw new Error(
+          "Missing VITE_RESTCOUNTRIES_API_KEY. Add a REST Countries API key to .env.",
+        );
+      }
 
-  let response;
-  try {
-    response = await fetch(url);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`REST Countries network request failed: ${message}`);
-  }
+      const url = new URL(
+        `codes.alpha_2/${encodeURIComponent(countryCode)}`,
+        API_BASE_URL,
+      );
+      url.searchParams.set("response_fields", COUNTRY_FIELDS);
 
-  if (response.status === 404) {
-    throw new Error(`Country not found for code "${code}".`);
-  }
+      let response;
+      try {
+        response = await fetch(url, {
+          headers: { Authorization: `Bearer ${API_KEY}` },
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`REST Countries network request failed: ${message}`);
+      }
 
-  if (!response.ok) {
-    throw new Error(`REST Countries request failed with HTTP ${response.status}.`);
-  }
+      if (response.status === 404) {
+        throw new Error(`Country not found for code "${countryCode}".`);
+      }
 
-  let data;
-  try {
-    data = await response.json();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`REST Countries returned invalid JSON: ${message}`);
-  }
+      if (!response.ok) {
+        throw new Error(
+          `REST Countries request failed with HTTP ${response.status}.`,
+        );
+      }
 
-  if (!Array.isArray(data)) {
-    const apiError = data?.errors
-      ?.map(({ message }) => message)
-      .filter(Boolean)
-      .join("; ");
-    throw new Error(apiError || "REST Countries returned an unexpected response.");
-  }
+      let data;
+      try {
+        data = await response.json();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`REST Countries returned invalid JSON: ${message}`);
+      }
 
-  if (data.length === 0) {
-    throw new Error(`Country not found for code "${code}".`);
-  }
+      const countries = data?.data?.objects;
+      if (!Array.isArray(countries)) {
+        const apiError = data?.errors
+          ?.map(({ message }) => message)
+          .filter(Boolean)
+          .join("; ");
+        throw new Error(
+          apiError || "REST Countries returned an unexpected response.",
+        );
+      }
 
-  return data[0];
+      if (countries.length === 0) {
+        throw new Error(`Country not found for code "${countryCode}".`);
+      }
+
+      return countries[0];
+    },
+  );
 }

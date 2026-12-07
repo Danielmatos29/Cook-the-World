@@ -4,9 +4,7 @@ import {
   getCountryFlagImageUrl,
 } from "./countries.js";
 import { getCountryCodeForCuisine } from "./cuisineMap.js";
-import { fetchCuisines } from "./mealdb.js";
-
-let cuisinesRequest;
+import { fetchCuisines, fetchRandom } from "./mealdb.js";
 
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => {
@@ -29,17 +27,6 @@ function getHomePageUrl(page, searchTerm) {
   }
 
   return `#/home?${query.toString()}`;
-}
-
-function fetchCuisineList() {
-  if (!cuisinesRequest) {
-    cuisinesRequest = fetchCuisines().catch((error) => {
-      cuisinesRequest = undefined;
-      throw error;
-    });
-  }
-
-  return cuisinesRequest;
 }
 
 async function fetchPaginationPerPage() {
@@ -83,6 +70,8 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
   const previousLink = root.querySelector("#cuisine-previous-page");
   const nextLink = root.querySelector("#cuisine-next-page");
   const lastLink = root.querySelector("#cuisine-last-page");
+  const surpriseButton = root.querySelector("#surprise-anywhere");
+  const surpriseStatus = root.querySelector("#surprise-anywhere-status");
 
   if (
     !searchInput ||
@@ -92,7 +81,9 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
     !pageStatus ||
     !previousLink ||
     !nextLink ||
-    !lastLink
+    !lastLink ||
+    !surpriseButton ||
+    !surpriseStatus
   ) {
     throw new Error("Home cuisine grid elements are missing.");
   }
@@ -229,6 +220,32 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
     renderCountries();
   }
 
+  async function handleSurpriseClick() {
+    surpriseButton.disabled = true;
+    surpriseStatus.textContent = "Finding a random dish...";
+
+    try {
+      const meal = await fetchRandom();
+      if (!isMounted) {
+        return;
+      }
+
+      if (!meal || typeof meal.idMeal !== "string" || !meal.idMeal) {
+        throw new Error("The MealDB random dish was empty or invalid.");
+      }
+
+      window.location.hash = `#/recipe/${encodeURIComponent(meal.idMeal)}`;
+    } catch (error) {
+      if (!isMounted) {
+        return;
+      }
+
+      const message = error instanceof Error ? error.message : String(error);
+      surpriseStatus.textContent = `Could not find a random dish: ${message}`;
+      surpriseButton.disabled = false;
+    }
+  }
+
   async function loadCuisines() {
     cuisineStatus.textContent = "Loading cuisines...";
     countryGrid.replaceChildren();
@@ -236,7 +253,7 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
     try {
       const [configuredPageSize, result] = await Promise.all([
         fetchPaginationPerPage(),
-        fetchCuisineList(),
+        fetchCuisines(),
       ]);
 
       if (!Array.isArray(result)) {
@@ -265,11 +282,13 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
 
   searchInput.addEventListener("input", handleSearchInput);
   countryGrid.addEventListener("error", handleFlagError, true);
+  surpriseButton.addEventListener("click", handleSurpriseClick);
   loadCuisines();
 
   return () => {
     isMounted = false;
     searchInput.removeEventListener("input", handleSearchInput);
     countryGrid.removeEventListener("error", handleFlagError, true);
+    surpriseButton.removeEventListener("click", handleSurpriseClick);
   };
 }

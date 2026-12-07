@@ -1,14 +1,46 @@
 <section id="recipe" aria-labelledby="recipe-title">
-  <article>
-    <h1 id="recipe-title" tabindex="-1">Recipe details</h1>
-    <p id="recipe-description">Recipe {{recipeId}} introduction will appear here.</p>
-    <h2>Ingredients</h2>
-    <ul id="ingredient-list">
-      <li>Ingredients will appear here.</li>
-    </ul>
-    <h2>Instructions</h2>
-    <ol id="recipe-instructions">
-      <li>Recipe steps will appear here.</li>
-    </ol>
-  </article>
+  <div class="country-page-layout">
+    <div class="country-page-main">
+      <button id="recipe-back" class="recipe-back" type="button">← Back to cuisine</button>
+      <article>
+        <div class="recipe-hero">
+          <img id="recipe-photo" class="recipe-photo" alt="" hidden />
+          <div>
+            <h1 id="recipe-title" tabindex="-1">Recipe details</h1>
+            <dl class="recipe-meta">
+              <div>
+                <dt>Category</dt>
+                <dd id="recipe-category">—</dd>
+              </div>
+              <div>
+                <dt>Cuisine</dt>
+                <dd id="recipe-cuisine">—</dd>
+              </div>
+            </dl>
+            <button
+              id="recipe-favorite"
+              class="favorite-toggle recipe-favorite-toggle"
+              type="button"
+              aria-pressed="false"
+              aria-label="Add recipe to favorites"
+              disabled
+            >
+              <span class="favorite-toggle-heart" aria-hidden="true">♡</span>
+              <span class="favorite-toggle-label">Save recipe</span>
+            </button>
+            <p id="recipe-favorite-status" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+        <p id="recipe-status" aria-live="polite">Loading recipe...</p>
+        <h2>Ingredients</h2>
+        <ul id="ingredient-list"></ul>
+        <h2>Instructions</h2>
+        <ol id="recipe-instructions"></ol>
+        <a id="recipe-video" class="recipe-video" target="_blank" rel="noopener noreferrer" hidden>
+          Watch recipe video
+        </a>
+      </article>
+    </div>
+    <aside class="country-profile" data-country-profile></aside>
+  </div>
 </section>

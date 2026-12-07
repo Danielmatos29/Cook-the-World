@@ -1,6 +1,7 @@
 export const cuisineMap = Object.freeze({
   American: "US",
   Argentine: "AR",
+  Australian: "AU",
   British: "GB",
   Canadian: "CA",
   Chinese: "CN",
