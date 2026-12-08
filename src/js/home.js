@@ -1,3 +1,4 @@
+/** Home-page cuisine search, pagination, and random-dish interactions. */
 import {
   getCountryCodeByName,
   getCountryFlagEmoji,
@@ -5,7 +6,13 @@ import {
 } from "./countries.js";
 import { getCountryCodeForCuisine } from "./cuisineMap.js";
 import { fetchCuisines, fetchRandom } from "./mealdb.js";
+import {
+  renderSkeletonCards,
+  setStatus,
+  showRetryableError,
+} from "./uiStates.js";
 
+/** Escape API values before interpolating them into the cuisine-card markup. */
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -61,6 +68,7 @@ async function fetchPaginationPerPage() {
   return config.PerPage;
 }
 
+/** Mount the home view and return cleanup for its listeners and async work. */
 export function mountHomePage(root, initialPage = 1, initialSearch = "") {
   const searchInput = root.querySelector("#cuisine-search");
   const cuisineStatus = root.querySelector("#cuisine-status");
@@ -90,6 +98,7 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
 
   let pageSize;
   let cuisines = [];
+  let hasLoadedCuisines = false;
   const parsedPage = Number(initialPage);
   let currentPage =
     Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
@@ -118,6 +127,11 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
   }
 
   function renderCountries() {
+    if (!hasLoadedCuisines) {
+      return;
+    }
+
+    countryGrid.setAttribute("aria-busy", "false");
     const searchTerm = searchInput.value.trim();
     const query = searchTerm.toLocaleLowerCase();
     const filteredCuisines = cuisines.filter((cuisine) => {
@@ -129,12 +143,15 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
     const pageCount = Math.ceil(filteredCuisines.length / pageSize);
 
     if (filteredCuisines.length === 0) {
-      cuisineStatus.textContent = query
-        ? `No matches. ${cuisines.length} cuisines available.`
-        : "No cuisines available.";
+      setStatus(
+        cuisineStatus,
+        query
+          ? `No cuisines match "${searchTerm}". Try another country or cuisine.`
+          : "No cuisines are available right now.",
+      );
       countryGrid.innerHTML = query
-        ? "<p>No cuisines match that name.</p>"
-        : "<p>No cuisines available.</p>";
+        ? "<p>No cuisines match that search. Try a different name.</p>"
+        : "<p>No cuisines are available right now.</p>";
       pagination.hidden = true;
       return;
     }
@@ -161,7 +178,10 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
       ? `${pageData.Count} matching cuisines`
       : `${pageData.Count} cuisines`;
 
-    cuisineStatus.textContent = `Showing ${startIndex + 1}-${endIndex} of ${countLabel}.`;
+    setStatus(
+      cuisineStatus,
+      `Showing ${startIndex + 1}-${endIndex} of ${countLabel}.`,
+    );
     pagination.hidden = pageCount <= 1;
     pageStatus.textContent = `Page ${pageData.Page} of ${pageCount}`;
     setPageLink(
@@ -222,7 +242,7 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
 
   async function handleSurpriseClick() {
     surpriseButton.disabled = true;
-    surpriseStatus.textContent = "Finding a random dish...";
+    setStatus(surpriseStatus, "Finding a random dish...");
 
     try {
       const meal = await fetchRandom();
@@ -234,21 +254,37 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
         throw new Error("The MealDB random dish was empty or invalid.");
       }
 
-      window.location.hash = `#/recipe/${encodeURIComponent(meal.idMeal)}`;
+      const matchingCuisine = cuisines.find(
+        (cuisine) =>
+          cuisine.strArea.trim().toLocaleLowerCase() ===
+          String(meal.strArea || "").trim().toLocaleLowerCase(),
+      );
+      const countryQuery =
+        matchingCuisine?.strCountry &&
+        matchingCuisine.strCountry !== "Unknown"
+          ? `?country=${encodeURIComponent(matchingCuisine.strCountry)}`
+          : "";
+      window.location.hash = `#/recipe/${encodeURIComponent(meal.idMeal)}${countryQuery}`;
     } catch (error) {
       if (!isMounted) {
         return;
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      surpriseStatus.textContent = `Could not find a random dish: ${message}`;
+      showRetryableError(
+        surpriseStatus,
+        `Could not find a random dish: ${message}`,
+        handleSurpriseClick,
+        "Retry finding a random dish",
+      );
       surpriseButton.disabled = false;
     }
   }
 
   async function loadCuisines() {
-    cuisineStatus.textContent = "Loading cuisines...";
-    countryGrid.replaceChildren();
+    setStatus(cuisineStatus, "Loading cuisines...");
+    renderSkeletonCards(countryGrid);
+    pagination.hidden = true;
 
     try {
       const [configuredPageSize, result] = await Promise.all([
@@ -269,6 +305,7 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
         (cuisine) =>
           cuisine && typeof cuisine.strArea === "string" && cuisine.strArea.trim(),
       );
+      hasLoadedCuisines = true;
       renderCountries();
     } catch (error) {
       if (!isMounted) {
@@ -276,7 +313,14 @@ export function mountHomePage(root, initialPage = 1, initialSearch = "") {
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      cuisineStatus.textContent = `Could not load Home data: ${message}`;
+      countryGrid.setAttribute("aria-busy", "false");
+      countryGrid.replaceChildren();
+      showRetryableError(
+        cuisineStatus,
+        `We couldn't load cuisines: ${message}`,
+        loadCuisines,
+        "Retry loading cuisines",
+      );
     }
   }
 

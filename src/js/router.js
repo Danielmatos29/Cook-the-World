@@ -1,3 +1,4 @@
+/** Hash router that mounts page fragments and disposes their event handlers. */
 import cuisinePage from "../views/cuisinePage.html?raw";
 import favoritesPage from "../views/favoritesPage.html?raw";
 import footer from "../views/footer.html?raw";
@@ -8,10 +9,14 @@ import recipePage from "../views/recipePage.html?raw";
 import { mountCuisinePage } from "./cuisine.js";
 import { mountFavoritesPage } from "./favorites.js";
 import { mountHomePage } from "./home.js";
+import { mountPassportPage } from "./passport.js";
 import { mountRecipePage } from "./recipe.js";
+import { mountThemeToggle } from "./theme.js";
 
 const app = document.querySelector("#app");
 let cleanupCurrentView = () => {};
+let cleanupThemeToggle = () => {};
+let hasRendered = false;
 
 if (!app) {
   throw new Error("App root element #app was not found.");
@@ -29,6 +34,7 @@ const pages = {
   },
 };
 
+/** Escape route data before inserting it into an HTML template. */
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -43,6 +49,7 @@ function escapeHTML(value) {
   });
 }
 
+/** Parse the current hash into decoded route segments and query parameters. */
 function getRoute() {
   try {
     const [path, queryString = ""] = window.location.hash.slice(1).split("?", 2);
@@ -55,9 +62,12 @@ function getRoute() {
   }
 }
 
+/** Replace the current route view, then mount its page-specific behavior. */
 function render() {
   cleanupCurrentView();
   cleanupCurrentView = () => {};
+  cleanupThemeToggle();
+  cleanupThemeToggle = () => {};
 
   const { segments, query } = getRoute();
   const [routeName, ...params] = segments;
@@ -70,7 +80,8 @@ function render() {
     content = content.replaceAll("{{area}}", escapeHTML(area));
   }
 
-  app.innerHTML = `${header}<main>${content}</main>${footer}`;
+  app.innerHTML = `${header}<main id="main-content" tabindex="-1">${content}</main>${footer}`;
+  cleanupThemeToggle = mountThemeToggle(app);
   const currentYear = app.querySelector("[data-current-year]");
   if (currentYear) {
     currentYear.textContent = String(new Date().getFullYear());
@@ -84,7 +95,10 @@ function render() {
     }
   }
 
-  app.querySelector("main h1")?.focus({ preventScroll: true });
+  if (hasRendered) {
+    app.querySelector("main h1")?.focus({ preventScroll: true });
+  }
+  hasRendered = true;
 
   if (routeName === "home") {
     const page = Number(query.get("page") || "1");
@@ -93,15 +107,39 @@ function render() {
   } else if (routeName === "cuisine") {
     cleanupCurrentView = mountCuisinePage(app, area, countryFallback);
   } else if (routeName === "recipe") {
-    cleanupCurrentView = mountRecipePage(app, params[0] || "unknown");
+    cleanupCurrentView = mountRecipePage(
+      app,
+      params[0] || "unknown",
+      query.get("country") || "",
+    );
   } else if (routeName === "favorites") {
     cleanupCurrentView = mountFavoritesPage(app);
+  } else if (routeName === "passport") {
+    cleanupCurrentView = mountPassportPage(app);
   }
+}
+
+/** Keep skip navigation inside the SPA instead of treating its target as a route. */
+function handleSkipLinkClick(event) {
+  const skipLink = event.target?.closest?.(".skip-link");
+  if (!skipLink) {
+    return;
+  }
+
+  event.preventDefault();
+  const main = app.querySelector("#main-content");
+  if (!main) {
+    throw new Error("Main content target #main-content was not found.");
+  }
+
+  main.focus({ preventScroll: true });
+  main.scrollIntoView();
 }
 
 if (!window.location.hash) {
   window.history.replaceState(null, "", "#/home");
 }
 
+app.addEventListener("click", handleSkipLinkClick);
 window.addEventListener("hashchange", render);
 render();

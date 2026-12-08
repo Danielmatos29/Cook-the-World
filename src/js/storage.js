@@ -1,3 +1,4 @@
+/** JSON-backed local storage helpers and an expiring, request-deduplicating cache. */
 const pendingCacheRequests = new Map();
 
 function validateKey(key) {
@@ -19,6 +20,7 @@ function getLocalStorage() {
   }
 }
 
+/** Read and parse a stored JSON value; return null when the key is absent. */
 export function get(key) {
   validateKey(key);
 
@@ -54,6 +56,7 @@ export function get(key) {
   }
 }
 
+/** Serialize and persist a value, throwing a descriptive error on failure. */
 export function set(key, value) {
   validateKey(key);
 
@@ -78,6 +81,7 @@ export function set(key, value) {
   }
 }
 
+/** Remove a value from local storage. */
 export function remove(key) {
   validateKey(key);
 
@@ -100,6 +104,7 @@ function validateTtl(ttlMs) {
   }
 }
 
+/** Return a cached value, remove expired entries, and report malformed entries. */
 export function getCached(key) {
   const storageKey = getCacheKey(key);
   const entry = get(storageKey);
@@ -134,15 +139,18 @@ export function getCached(key) {
   return entry.value;
 }
 
+/** Store a value with a positive time-to-live in milliseconds. */
 export function setCached(key, value, ttlMs) {
   validateTtl(ttlMs);
   set(getCacheKey(key), { value, expiresAt: Date.now() + ttlMs });
 }
 
+/** Remove a cached value. */
 export function removeCached(key) {
   remove(getCacheKey(key));
 }
 
+/** Reuse cached data or share one in-flight fetch while refreshing the cache. */
 export async function getOrFetchCached(key, ttlMs, fetcher) {
   getCacheKey(key);
   validateTtl(ttlMs);
@@ -156,6 +164,7 @@ export async function getOrFetchCached(key, ttlMs, fetcher) {
       return cached;
     }
   } catch (error) {
+    // Cache storage is optional, so report its failure and continue to the source.
     console.warn(`Cache read failed for "${key}"; fetching fresh data.`, error);
   }
 
@@ -170,6 +179,7 @@ export async function getOrFetchCached(key, ttlMs, fetcher) {
       try {
         setCached(key, value, ttlMs);
       } catch (error) {
+        // A cache write failure must not discard a successful API response.
         console.warn(
           `Cache write failed for "${key}"; returning fresh data.`,
           error,

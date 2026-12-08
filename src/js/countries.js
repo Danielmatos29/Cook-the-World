@@ -1,3 +1,4 @@
+/** Country lookup, ISO-code mapping, and flag display helpers. */
 import { getOrFetchCached } from "./storage.js";
 
 const API_BASE_URL = "https://api.restcountries.com/countries/v5/";
@@ -18,6 +19,39 @@ const countryNameAliases = Object.freeze({
   "saint lucia": "LC",
   turkey: "TR",
 });
+const nonIsoCountryCodes = new Set([
+  "AC",
+  "AN",
+  "BU",
+  "CP",
+  "CQ",
+  "CS",
+  "DD",
+  "DG",
+  "DY",
+  "EA",
+  "EU",
+  "EZ",
+  "FX",
+  "HV",
+  "IC",
+  "NH",
+  "QO",
+  "RH",
+  "SU",
+  "TA",
+  "TP",
+  "UK",
+  "UN",
+  "VD",
+  "XA",
+  "XB",
+  "XK",
+  "YD",
+  "YU",
+  "ZR",
+  "ZZ",
+]);
 
 function normalizeCountryName(name) {
   return name
@@ -27,31 +61,50 @@ function normalizeCountryName(name) {
     .trim();
 }
 
+/** Build the supported ISO country names and options from the runtime locale. */
 function createCountryCodeNames() {
   const countryCodes = new Map();
+  const countryOptions = [];
 
   if (typeof Intl.DisplayNames !== "function") {
-    return countryCodes;
+    return { countryCodes, countryOptions };
   }
 
   const displayNames = new Intl.DisplayNames(["en"], { type: "region" });
+  const seenCodes = new Set();
 
   for (let first = 65; first <= 90; first += 1) {
     for (let second = 65; second <= 90; second += 1) {
       const code = String.fromCharCode(first, second);
       const name = displayNames.of(code);
 
-      if (name && name.toUpperCase() !== code) {
+      if (
+        name &&
+        name.toUpperCase() !== code &&
+        !nonIsoCountryCodes.has(code)
+      ) {
         countryCodes.set(normalizeCountryName(name), code);
+        if (!seenCodes.has(code)) {
+          countryOptions.push({ code, name });
+          seenCodes.add(code);
+        }
       }
     }
   }
 
-  return countryCodes;
+  countryOptions.sort((first, second) => first.name.localeCompare(second.name));
+  return { countryCodes, countryOptions };
 }
 
-const countryCodesByName = createCountryCodeNames();
+const { countryCodes: countryCodesByName, countryOptions } =
+  createCountryCodeNames();
 
+/** Return the ISO-country options used to render the cooking passport. */
+export function getCountryOptions() {
+  return countryOptions;
+}
+
+/** Resolve a country name or supported alias to its ISO alpha-2 code. */
 export function getCountryCodeByName(name) {
   if (typeof name !== "string" || !name.trim()) {
     return "Unknown";
@@ -65,6 +118,7 @@ export function getCountryCodeByName(name) {
   );
 }
 
+/** Build a FlagCDN image URL, or null when the country code is invalid. */
 export function getCountryFlagImageUrl(code) {
   if (typeof code !== "string" || !/^[a-z]{2}$/i.test(code)) {
     return null;
@@ -73,6 +127,7 @@ export function getCountryFlagImageUrl(code) {
   return `https://flagcdn.com/w80/${code.toLowerCase()}.png`;
 }
 
+/** Convert an ISO alpha-2 code to its regional-indicator emoji. */
 export function getCountryFlagEmoji(code) {
   if (typeof code !== "string" || !/^[a-z]{2}$/i.test(code)) {
     return "🏳️";
@@ -85,6 +140,7 @@ export function getCountryFlagEmoji(code) {
     .join("");
 }
 
+/** Fetch and cache a REST Countries profile using its ISO alpha-2 code. */
 export async function fetchCountry(code) {
   if (typeof code !== "string" || !code.trim()) {
     throw new TypeError("Country code must be a non-empty string.");

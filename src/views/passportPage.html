@@ -1,16 +1,18 @@
 <section id="passport" aria-labelledby="passport-title">
   <h1 id="passport-title" tabindex="-1">Country passport</h1>
   <p id="country-description">
-    Country details and cultural notes will appear here.
+    Track the countries you've cooked from by viewing or saving their recipes.
   </p>
-  <dl>
-    <div>
-      <dt>Capital</dt>
-      <dd id="country-capital">Not selected</dd>
-    </div>
-    <div>
-      <dt>Languages</dt>
-      <dd id="country-languages">Not selected</dd>
-    </div>
-  </dl>
+  <div class="passport-progress">
+    <p id="passport-progress-text">0 countries visited</p>
+    <progress
+      id="passport-progress-bar"
+      max="1"
+      value="0"
+      aria-label="Countries visited"
+      aria-valuetext="0 countries visited"
+    ></progress>
+  </div>
+  <p id="passport-status" role="status" aria-live="polite"></p>
+  <ul id="passport-grid" aria-label="Countries in your cooking passport"></ul>
 </section>

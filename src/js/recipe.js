@@ -1,8 +1,11 @@
+/** Recipe detail rendering, ingredient checklist persistence, and passport updates. */
 import { fetchRecipe } from "./mealdb.js";
 import { mountCountryProfile } from "./countryProfile.js";
+import { recordCountryCooked } from "./passportStore.js";
 import { hasFavorite, toggleFavorite } from "./favoritesStore.js";
 import { syncFavoriteButton } from "./favorites.js";
 import { get as getStoredValue, set as setStoredValue } from "./storage.js";
+import { setStatus, showRetryableError } from "./uiStates.js";
 
 function getHttpsUrl(value) {
   if (typeof value !== "string" || !value.trim()) {
@@ -31,15 +34,22 @@ function getYouTubeUrl(value) {
     : "";
 }
 
-export function mountRecipePage(root, recipeId) {
+/** Mount a recipe view and return cleanup for its listeners and async work. */
+export function mountRecipePage(root, recipeId, countryFallback = "") {
   const backButton = root.querySelector("#recipe-back");
   const title = root.querySelector("#recipe-title");
   const photo = root.querySelector("#recipe-photo");
   const category = root.querySelector("#recipe-category");
   const cuisine = root.querySelector("#recipe-cuisine");
   const favoriteButton = root.querySelector("#recipe-favorite");
+  const shareButton = root.querySelector("#recipe-share");
+  const printButton = root.querySelector("#recipe-print");
+  const shareStatus = root.querySelector("#recipe-share-status");
   const favoriteStatus = root.querySelector("#recipe-favorite-status");
+  const passportStatus = root.querySelector("#recipe-passport-status");
   const status = root.querySelector("#recipe-status");
+  const recipeSkeleton = root.querySelector("#recipe-skeleton");
+  const recipeContent = root.querySelector("#recipe-content");
   const ingredientList = root.querySelector("#ingredient-list");
   const instructionList = root.querySelector("#recipe-instructions");
   const videoLink = root.querySelector("#recipe-video");
@@ -51,8 +61,14 @@ export function mountRecipePage(root, recipeId) {
     !category ||
     !cuisine ||
     !favoriteButton ||
+    !shareButton ||
+    !printButton ||
+    !shareStatus ||
     !favoriteStatus ||
+    !passportStatus ||
     !status ||
+    !recipeSkeleton ||
+    !recipeContent ||
     !ingredientList ||
     !instructionList ||
     !videoLink
@@ -71,9 +87,72 @@ export function mountRecipePage(root, recipeId) {
     window.location.hash = backUrl;
   }
 
+  async function handleShareClick() {
+    if (!favoriteDish) {
+      return;
+    }
+
+    const url = window.location.href;
+    const shareData = {
+      title: favoriteDish.strMeal,
+      text: `Recipe from Cook the World: ${favoriteDish.strMeal}`,
+      url,
+    };
+
+    try {
+      if (typeof window.navigator.share === "function") {
+        await window.navigator.share(shareData);
+        shareStatus.textContent = "Recipe shared.";
+        return;
+      }
+
+      if (!window.navigator.clipboard?.writeText) {
+        throw new Error("Clipboard access is unavailable in this browser.");
+      }
+
+      await window.navigator.clipboard.writeText(url);
+      shareStatus.textContent = "Recipe link copied to the clipboard.";
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        shareStatus.textContent = "Sharing cancelled.";
+        return;
+      }
+
+      if (typeof window.navigator.share === "function") {
+        const shareMessage = error instanceof Error ? error.message : String(error);
+        if (!window.navigator.clipboard?.writeText) {
+          shareStatus.textContent =
+            `Could not share the recipe: ${shareMessage}. Clipboard access is unavailable.`;
+          return;
+        }
+
+        try {
+          await window.navigator.clipboard.writeText(url);
+          shareStatus.textContent =
+            "Sharing was unavailable; the recipe link was copied instead.";
+          return;
+        } catch (copyError) {
+          const copyMessage =
+            copyError instanceof Error ? copyError.message : String(copyError);
+          shareStatus.textContent =
+            `Could not share the recipe (${shareMessage}) or copy its link (${copyMessage}).`;
+          return;
+        }
+      }
+
+      const message = error instanceof Error ? error.message : String(error);
+      shareStatus.textContent = `Could not copy the recipe link: ${message}`;
+    }
+  }
+
+  function handlePrintClick() {
+    window.print();
+  }
+
   function showStorageError(action, error) {
     const message = error instanceof Error ? error.message : String(error);
     status.textContent = `Could not ${action} ingredient checklist: ${message}`;
+    status.setAttribute("role", "alert");
     status.hidden = false;
   }
 
@@ -154,12 +233,37 @@ export function mountRecipePage(root, recipeId) {
     }
 
     try {
-      const isSaved = toggleFavorite(favoriteDish, favoriteDish.strArea || "");
-      syncFavoriteButton(favoriteButton, isSaved, favoriteDish.strMeal);
+      const isSaved = toggleFavorite(
+        favoriteDish,
+        favoriteDish.strArea || "",
+        countryFallback,
+      );
+      syncFavoriteButton(
+        favoriteButton,
+        isSaved,
+        favoriteDish.strMeal,
+        isSaved,
+      );
       favoriteButton.querySelector(".favorite-toggle-label").textContent =
         isSaved ? "Saved" : "Save recipe";
+      if (isSaved) {
+        try {
+          const countryRecorded = recordCountryCooked(
+            favoriteDish.strArea || "",
+            countryFallback || favoriteDish.strCountry || "",
+          );
+          if (!countryRecorded) {
+            favoriteStatus.textContent = `Recipe saved, but its country could not be identified for the passport.`;
+            return;
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          favoriteStatus.textContent = `Recipe saved, but passport progress could not be updated: ${message}`;
+          return;
+        }
+      }
       favoriteStatus.textContent = isSaved
-        ? `${favoriteDish.strMeal} added to favorites.`
+        ? `${favoriteDish.strMeal} added to favorites and passport.`
         : `${favoriteDish.strMeal} removed from favorites.`;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -168,8 +272,20 @@ export function mountRecipePage(root, recipeId) {
   }
 
   async function loadRecipe() {
-    status.textContent = "Loading recipe...";
+    setStatus(status, "Loading recipe...");
     status.hidden = false;
+    recipeSkeleton.hidden = false;
+    recipeContent.hidden = true;
+    favoriteButton.disabled = true;
+    favoriteDish = undefined;
+    photo.hidden = true;
+    photo.removeAttribute("src");
+    videoLink.hidden = true;
+    shareButton.disabled = true;
+    printButton.disabled = true;
+    shareStatus.textContent = "";
+    favoriteStatus.textContent = "";
+    passportStatus.textContent = "";
     ingredientList.replaceChildren();
     instructionList.replaceChildren();
 
@@ -180,7 +296,34 @@ export function mountRecipePage(root, recipeId) {
       }
 
       if (!recipe) {
-        status.textContent = "Recipe not found.";
+        recipeSkeleton.hidden = true;
+        showRetryableError(
+          status,
+          "We couldn't find this recipe.",
+          loadRecipe,
+          "Retry loading this recipe",
+        );
+        return;
+      }
+
+      const missingData = [];
+      if (typeof recipe.strMeal !== "string" || !recipe.strMeal.trim()) {
+        missingData.push("name");
+      }
+      if (!Array.isArray(recipe.ingredients) || recipe.ingredients.length === 0) {
+        missingData.push("ingredients");
+      }
+      if (!Array.isArray(recipe.instructions) || recipe.instructions.length === 0) {
+        missingData.push("instructions");
+      }
+      if (missingData.length > 0) {
+        recipeSkeleton.hidden = true;
+        showRetryableError(
+          status,
+          `This recipe is missing ${missingData.join(" and ")}.`,
+          loadRecipe,
+          "Retry loading this recipe",
+        );
         return;
       }
 
@@ -188,16 +331,33 @@ export function mountRecipePage(root, recipeId) {
       category.textContent = recipe.strCategory || "Not specified";
       cuisine.textContent = recipe.strArea || "Not specified";
       favoriteDish = recipe;
+      shareButton.disabled = false;
+      printButton.disabled = false;
       updateFavoriteButton();
+      try {
+        const countryRecorded = recordCountryCooked(
+          recipe.strArea || "",
+          countryFallback || recipe.strCountry || "",
+        );
+        passportStatus.textContent = countryRecorded
+          ? ""
+          : "This recipe's country could not be identified for the passport.";
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        passportStatus.textContent = `Could not update passport progress: ${message}`;
+      }
       cleanupCountryProfile = mountCountryProfile(
         root,
         recipe.strArea || "",
-        recipe.strCountry || "",
+        countryFallback || recipe.strCountry || "",
       );
       backUrl = recipe.strArea
-        ? `#/cuisine/${encodeURIComponent(recipe.strArea)}`
+        ? `#/cuisine/${encodeURIComponent(recipe.strArea)}${
+            countryFallback
+              ? `?country=${encodeURIComponent(countryFallback)}`
+              : ""
+          }`
         : "#/home";
-      status.hidden = true;
       document.title = `${title.textContent} | Cook the World`;
 
       const photoUrl = getHttpsUrl(recipe.strMealThumb);
@@ -237,18 +397,30 @@ export function mountRecipePage(root, recipeId) {
         videoLink.href = videoUrl;
         videoLink.hidden = false;
       }
+      recipeSkeleton.hidden = true;
+      recipeContent.hidden = false;
+      setStatus(status, "");
+      status.hidden = true;
     } catch (error) {
       if (!isMounted) {
         return;
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      status.textContent = `Could not load recipe: ${message}`;
+      recipeSkeleton.hidden = true;
+      showRetryableError(
+        status,
+        `Could not load recipe: ${message}`,
+        loadRecipe,
+        "Retry loading this recipe",
+      );
     }
   }
 
   backButton.addEventListener("click", navigateBack);
   favoriteButton.addEventListener("click", handleFavoriteClick);
+  shareButton.addEventListener("click", handleShareClick);
+  printButton.addEventListener("click", handlePrintClick);
   ingredientList.addEventListener("change", handleIngredientChange);
   loadRecipe();
 
@@ -256,6 +428,8 @@ export function mountRecipePage(root, recipeId) {
     isMounted = false;
     backButton.removeEventListener("click", navigateBack);
     favoriteButton.removeEventListener("click", handleFavoriteClick);
+    shareButton.removeEventListener("click", handleShareClick);
+    printButton.removeEventListener("click", handlePrintClick);
     ingredientList.removeEventListener("change", handleIngredientChange);
     cleanupCountryProfile();
   };

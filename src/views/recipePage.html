@@ -3,42 +3,76 @@
     <div class="country-page-main">
       <button id="recipe-back" class="recipe-back" type="button">← Back to cuisine</button>
       <article>
-        <div class="recipe-hero">
-          <img id="recipe-photo" class="recipe-photo" alt="" hidden />
-          <div>
-            <h1 id="recipe-title" tabindex="-1">Recipe details</h1>
-            <dl class="recipe-meta">
-              <div>
-                <dt>Category</dt>
-                <dd id="recipe-category">—</dd>
-              </div>
-              <div>
-                <dt>Cuisine</dt>
-                <dd id="recipe-cuisine">—</dd>
-              </div>
-            </dl>
-            <button
-              id="recipe-favorite"
-              class="favorite-toggle recipe-favorite-toggle"
-              type="button"
-              aria-pressed="false"
-              aria-label="Add recipe to favorites"
-              disabled
-            >
-              <span class="favorite-toggle-heart" aria-hidden="true">♡</span>
-              <span class="favorite-toggle-label">Save recipe</span>
-            </button>
-            <p id="recipe-favorite-status" role="status" aria-live="polite"></p>
+        <p id="recipe-status" aria-live="polite">Loading recipe...</p>
+        <div id="recipe-skeleton" class="recipe-skeleton" aria-hidden="true">
+          <div class="recipe-skeleton-hero">
+            <span class="skeleton-recipe-image skeleton-shimmer"></span>
+            <div class="recipe-skeleton-summary">
+              <span class="skeleton-recipe-line is-wide skeleton-shimmer"></span>
+              <span class="skeleton-recipe-line skeleton-shimmer"></span>
+              <span class="skeleton-recipe-line is-short skeleton-shimmer"></span>
+              <span class="skeleton-recipe-button skeleton-shimmer"></span>
+            </div>
+          </div>
+          <div class="recipe-skeleton-section">
+            <span class="skeleton-recipe-line is-heading skeleton-shimmer"></span>
+            <span class="skeleton-recipe-line skeleton-shimmer"></span>
+            <span class="skeleton-recipe-line is-short skeleton-shimmer"></span>
+          </div>
+          <div class="recipe-skeleton-section">
+            <span class="skeleton-recipe-line is-heading skeleton-shimmer"></span>
+            <span class="skeleton-recipe-line skeleton-shimmer"></span>
+            <span class="skeleton-recipe-line skeleton-shimmer"></span>
+            <span class="skeleton-recipe-line is-short skeleton-shimmer"></span>
           </div>
         </div>
-        <p id="recipe-status" aria-live="polite">Loading recipe...</p>
-        <h2>Ingredients</h2>
-        <ul id="ingredient-list"></ul>
-        <h2>Instructions</h2>
-        <ol id="recipe-instructions"></ol>
-        <a id="recipe-video" class="recipe-video" target="_blank" rel="noopener noreferrer" hidden>
-          Watch recipe video
-        </a>
+        <div id="recipe-content" hidden>
+          <div class="recipe-hero">
+            <img id="recipe-photo" class="recipe-photo" alt="" hidden />
+            <div>
+              <h1 id="recipe-title" tabindex="-1">Recipe details</h1>
+              <dl class="recipe-meta">
+                <div>
+                  <dt>Category</dt>
+                  <dd id="recipe-category">—</dd>
+                </div>
+                <div>
+                  <dt>Cuisine</dt>
+                  <dd id="recipe-cuisine">—</dd>
+                </div>
+              </dl>
+              <div class="recipe-actions">
+                <button
+                  id="recipe-favorite"
+                  class="favorite-toggle recipe-favorite-toggle"
+                  type="button"
+                  aria-pressed="false"
+                  aria-label="Add recipe to favorites"
+                  disabled
+                >
+                  <span class="favorite-toggle-heart" aria-hidden="true">♡</span>
+                  <span class="favorite-toggle-label">Save recipe</span>
+                </button>
+                <button id="recipe-share" class="recipe-action-button" type="button" disabled>
+                  Share / copy link
+                </button>
+                <button id="recipe-print" class="recipe-action-button" type="button" disabled>
+                  Print recipe
+                </button>
+              </div>
+              <p id="recipe-share-status" class="recipe-share-status" role="status" aria-live="polite"></p>
+              <p id="recipe-favorite-status" role="status" aria-live="polite"></p>
+              <p id="recipe-passport-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+          <h2>Ingredients</h2>
+          <ul id="ingredient-list"></ul>
+          <h2>Instructions</h2>
+          <ol id="recipe-instructions"></ol>
+          <a id="recipe-video" class="recipe-video" target="_blank" rel="noopener noreferrer" hidden>
+            Watch recipe video
+          </a>
+        </div>
       </article>
     </div>
     <aside class="country-profile" data-country-profile></aside>

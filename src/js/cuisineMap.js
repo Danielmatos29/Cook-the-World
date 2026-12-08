@@ -1,3 +1,6 @@
+/** Maps TheMealDB cuisine names to ISO country codes, with name-based fallback. */
+import { getCountryCodeByName } from "./countries.js";
+
 export const cuisineMap = Object.freeze({
   American: "US",
   Argentine: "AR",
@@ -31,6 +34,7 @@ export const cuisineMap = Object.freeze({
   Vietnamese: "VN",
 });
 
+/** Resolve a known TheMealDB cuisine area to its mapped country code. */
 export function getCountryCodeForCuisine(area) {
   if (typeof area !== "string") {
     return "Unknown";
@@ -41,4 +45,17 @@ export function getCountryCodeForCuisine(area) {
   );
 
   return normalizedArea ? cuisineMap[normalizedArea] : "Unknown";
+}
+
+/** Resolve an area or country fallback to an ISO code when possible. */
+export function getCountryCodeForArea(area, countryFallback = "") {
+  const cuisineCode = getCountryCodeForCuisine(area);
+  if (cuisineCode !== "Unknown") {
+    return cuisineCode;
+  }
+
+  const countryCode = getCountryCodeByName(area);
+  return countryCode === "Unknown"
+    ? getCountryCodeByName(countryFallback)
+    : countryCode;
 }

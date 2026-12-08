@@ -1,23 +1,48 @@
-# Cook-the-World
-Cook the World helps people discover new meals by exploring cuisines from around the world. A user picks a country, browses its dishes, follows a recipe with an ingredient checklist, and saves favorites. A short country profile (flag, capital, languages) sits beside the recipes to add cultural context.
+# Cook the World
 
-# API Links
-https://themealdb.com/api.php
-https://restcountries.com/
+Cook the World helps you discover recipes from cuisines around the world. Browse
+by cuisine, open a recipe, save favorites, and track the countries represented
+in your cooking passport.
 
-# Run locally
+## Features
 
-Install [Node.js](https://nodejs.org/) (version 20.19+ or 22.12+), then from
-the project folder run:
+- Browse and search cuisines with configurable pagination.
+- Browse dishes by cuisine, search by dish name, filter by category, or pick a
+  random dish.
+- View recipe photos, category and cuisine details, numbered instructions, and
+  an optional YouTube video.
+- Share or copy a recipe link, or print a clean recipe layout.
+- Check off ingredients; checklist state is saved per recipe in local storage.
+- View country profiles with a flag, capital, region, languages, and population.
+- Save and remove favorite recipes; favorites persist across reloads.
+- Track visited countries in a passport with a progress counter.
+- Switch between light and dark modes; the system appearance is used until a
+  preference is selected, and the choice persists across reloads.
+- Use keyboard-accessible controls, visible focus states, reduced-motion
+  support, loading placeholders, empty states, and retryable error messages.
+
+## Data and image credits
+
+- **Recipes and cuisine data:** [TheMealDB](https://www.themealdb.com/)
+- **Country profile data:** [REST Countries](https://restcountries.com/)
+- **Flag images:** [FlagCDN](https://flagcdn.com/)
+
+REST Countries provides country details and ISO country codes. FlagCDN supplies
+the flag images displayed by the app; emoji flags are used as a fallback when
+an image is unavailable.
+
+## Run locally
+
+Install [Node.js](https://nodejs.org/) version 20.19+ or 22.12+, then run:
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (usually http://localhost:5173/) in your
-browser. The app uses hash routes that can be bookmarked and work with the
-browser back and forward buttons:
+Open the local URL printed by Vite (usually `http://localhost:5173/`). The app
+uses hash routes that can be bookmarked and work with the browser back and
+forward buttons:
 
 - `#/home`
 - `#/cuisine/Italian`
@@ -25,44 +50,38 @@ browser back and forward buttons:
 - `#/favorites`
 - `#/passport`
 
-`index.html` is the Vite entry point and shared app shell. The HTML fragments in
-`src/views/` are the individual views rendered into that shell by the client
-router in `src/js/router.js`. They are HTML rather than EJS because this project
-uses Vite without a server-side EJS renderer.
+### REST Countries API key
 
-Country profiles use REST Countries v5. Create a `.env` file in the project
-root, set `VITE_RESTCOUNTRIES_API_KEY` from your REST Countries account, and
-allow the app's local and deployed origins for browser requests. This Vite
-variable is visible to the client, so restrict the API key to those origins.
-Cuisine data is cached for 24 hours and country profiles for six hours; cache
-storage failures are reported in the console while fresh API data remains usable.
+Country profiles require a REST Countries API key. Create a `.env` file in the
+project root:
 
-The Home view loads cuisine areas live from TheMealDB, filters by cuisine or
-country name, and shows up to the configured number of cards per page. Set
-`PerPage` in `src/public/json/pagination.json` to adjust the page size. Since
-TheMealDB returns the full cuisine list rather than paginated responses, the
-client builds page results and `Count`, `Page`, `PerPage`, `NextPageUrl`, and
-`LastPageUrl` metadata. Page and search state are included in bookmarkable hash
-URLs. Flag images load lazily from FlagCDN using ISO codes resolved from the
-country names; unsupported names or failed images use an emoji fallback.
-Selecting a cuisine opens its hash route, where dishes and meal photos load
-from TheMealDB. If the area name has no matches, the app retries with the
-country name supplied by TheMealDB's cuisine list. Selecting a dish opens its
-full recipe by ID, with non-empty ingredients/measures and newline-separated,
-numbered instruction steps. The detail view also shows the meal photo,
-category, cuisine, a cuisine return button, and a YouTube link when available.
-Cuisine pages also include a debounced dish-name search.
-Ingredient checkboxes are keyboard accessible and their checked state is saved
-per recipe in local storage. Cuisine and recipe pages also load a country
-profile (flag, capital, region, languages, and population) when the cuisine can
-be mapped to a country code. Cuisine pages provide scrollable category filters
-that intersect the selected category's dishes with the current cuisine.
-The Home page can open a random dish from anywhere, while a cuisine page's
-Surprise Me button picks from that cuisine's available dishes.
-Favorites can be toggled from cuisine cards or recipe pages and persist across
-reloads; the Favorites page supports removing saved dishes.
+```env
+VITE_RESTCOUNTRIES_API_KEY=your_api_key
+```
+
+Vite exposes `VITE_` variables in the browser bundle. Treat this key as
+client-visible and restrict it to the appropriate application origins in your
+REST Countries account. Do not commit the `.env` file.
+
+## Project structure
+
+- `index.html` is the Vite entry point and shared app shell.
+- `src/js/` contains the hash router, data access, storage, and page modules.
+- `src/views/` contains HTML fragments rendered by the client-side router.
+- `src/css/styles.css` contains the application styles.
+- `public/json/pagination.json` configures the number of cuisine cards per page.
+
+The client normalizes recipe ingredients and newline-separated instructions.
+Cuisine results can be filtered by category and intersected with dish-name
+search results. TheMealDB cuisine and REST Countries profile responses are
+cached in local storage; cuisine data is cached for 24 hours and country
+profiles for six hours. Cache read/write problems are reported as console
+warnings, while available fresh API data is still returned.
+
+## Scripts
+
+- `npm run dev` starts the Vite development server.
+- `npm run lint` checks the JavaScript source with ESLint.
+- `npm run build` creates the production build in `dist/`.
 
 Stop the development server with Ctrl+C in the terminal.
-
-To check a production build, run `npm run build`; Vite writes the output to
-`dist/`.

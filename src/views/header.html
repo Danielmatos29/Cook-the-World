@@ -1,4 +1,5 @@
 <header>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <a class="brand" href="#/home" aria-label="Cook the World home">
     <img src="/images/logos/cookTheWorld.svg" alt="" />
     <span>Cook the World</span>
@@ -23,4 +24,15 @@
       <li><a href="#/passport">Passport</a></li>
     </ul>
   </nav>
+  <button
+    id="theme-toggle"
+    class="theme-toggle"
+    type="button"
+    aria-label="Dark mode"
+    aria-pressed="false"
+  >
+    <span id="theme-toggle-icon" aria-hidden="true">☾</span>
+    <span class="theme-toggle-label">Dark mode</span>
+  </button>
+  <p id="theme-status" class="theme-status" role="status" aria-live="polite"></p>
 </header>

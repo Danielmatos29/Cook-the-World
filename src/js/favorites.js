@@ -1,23 +1,43 @@
+/** Favorite-button state and the saved-recipes page. */
 import {
   getCountryFlagEmoji,
   getCountryFlagImageUrl,
 } from "./countries.js";
-import {
-  getCountryCodeForArea,
-  getFavorites,
-  removeFavorite,
-} from "./favoritesStore.js";
+import { getCountryCodeForArea } from "./cuisineMap.js";
+import { getFavorites, removeFavorite } from "./favoritesStore.js";
 
-export function syncFavoriteButton(button, isSaved, dishName) {
+/** Keep a favorite control's accessible label and optional save animation in sync. */
+export function syncFavoriteButton(
+  button,
+  isSaved,
+  dishName,
+  animateSave = false,
+) {
   const heart = button.querySelector(".favorite-toggle-heart");
   if (heart) {
     heart.textContent = isSaved ? "♥" : "♡";
+    heart.classList.remove("is-saving");
   }
   button.setAttribute("aria-pressed", String(isSaved));
   button.setAttribute(
     "aria-label",
     `${isSaved ? "Remove" : "Add"} ${dishName} ${isSaved ? "from" : "to"} favorites`,
   );
+
+  if (heart && isSaved && animateSave) {
+    window.requestAnimationFrame(() => {
+      if (!heart.isConnected || button.getAttribute("aria-pressed") !== "true") {
+        return;
+      }
+
+      heart.addEventListener(
+        "animationend",
+        () => heart.classList.remove("is-saving"),
+        { once: true },
+      );
+      heart.classList.add("is-saving");
+    });
+  }
 }
 
 function getHttpsUrl(value) {
@@ -74,7 +94,10 @@ function createFavoriteItem(favorite) {
 
   item.className = "favorite-card";
   recipeLink.className = "favorite-card-link";
-  recipeLink.href = `#/recipe/${encodeURIComponent(favorite.idMeal)}`;
+  const countryQuery = favorite.strCountry
+    ? `?country=${encodeURIComponent(favorite.strCountry)}`
+    : "";
+  recipeLink.href = `#/recipe/${encodeURIComponent(favorite.idMeal)}${countryQuery}`;
   if (imageUrl) {
     const image = document.createElement("img");
     image.className = "favorite-card-thumbnail";
@@ -97,7 +120,7 @@ function createFavoriteItem(favorite) {
 
   const flagCountryCode = /^[a-z]{2}$/i.test(favorite.countryCode)
     ? favorite.countryCode
-    : getCountryCodeForArea(favorite.strArea);
+    : getCountryCodeForArea(favorite.strArea, favorite.strCountry);
   const flag = createFavoriteFlag(flagCountryCode, favorite.strArea);
 
   const removeButton = document.createElement("button");
@@ -115,6 +138,7 @@ function createFavoriteItem(favorite) {
   return item;
 }
 
+/** Render saved recipes and return cleanup for the remove-button listener. */
 export function mountFavoritesPage(root) {
   const status = root.querySelector("#favorites-status");
   const favoriteList = root.querySelector("#favorites-list");

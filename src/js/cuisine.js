@@ -1,3 +1,4 @@
+/** Cuisine-page dish loading, filtering, search, favorites, and navigation. */
 import {
   fetchCategories,
   fetchDishesByArea,
@@ -7,7 +8,14 @@ import {
 import { getFavorites, toggleFavorite } from "./favoritesStore.js";
 import { syncFavoriteButton } from "./favorites.js";
 import { mountCountryProfile } from "./countryProfile.js";
+import { recordCountryCooked } from "./passportStore.js";
+import {
+  renderSkeletonCards,
+  setStatus,
+  showRetryableError,
+} from "./uiStates.js";
 
+/** Escape API values before interpolating them into dish-card markup. */
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -37,6 +45,7 @@ function getImageUrl(value) {
 
 const SEARCH_DEBOUNCE_MS = 300;
 
+/** Mount a cuisine view and clean up its requests, timers, and listeners. */
 export function mountCuisinePage(root, area, countryFallback = "") {
   const status = root.querySelector("#cuisine-status");
   const dishGrid = root.querySelector("#cuisine-content");
@@ -75,14 +84,18 @@ export function mountCuisinePage(root, area, countryFallback = "") {
 
   function renderDishes(dishes, category = "", searchTerm = "") {
     renderedDishes = dishes;
+    dishGrid.setAttribute("aria-busy", "false");
     if (dishes.length === 0) {
-      status.textContent = searchTerm
-        ? `No dishes matched "${searchTerm}" in ${sourceArea}.`
+      setStatus(
+        status,
+        searchTerm
+        ? `No dishes matched "${searchTerm}" in ${sourceArea}. Try another search or clear the filter.`
         : category
           ? `No ${category} dishes found for ${sourceArea}.`
           : countryFallback
             ? `No dishes found for ${area} or ${countryFallback}.`
-            : `No dishes found for ${area}.`;
+            : `No dishes found for ${area}.`,
+      );
       dishGrid.replaceChildren();
       return;
     }
@@ -99,13 +112,16 @@ export function mountCuisinePage(root, area, countryFallback = "") {
     }
     const favoriteIds = new Set(favorites.map((favorite) => favorite.idMeal));
 
-    status.textContent = searchTerm
+    setStatus(
+      status,
+      searchTerm
       ? `${dishes.length} dishes matching "${searchTerm}" in ${sourceArea}.`
       : category
         ? `${dishes.length} ${category} dishes from ${sourceArea}.`
         : sourceArea === area
           ? `${dishes.length} dishes from ${area}.`
-          : `${dishes.length} dishes found using ${sourceArea}.`;
+          : `${dishes.length} dishes found using ${sourceArea}.`,
+    );
     dishGrid.innerHTML = dishes
       .map((dish) => {
         const imageUrl = getImageUrl(dish.strMealThumb);
@@ -114,10 +130,13 @@ export function mountCuisinePage(root, area, countryFallback = "") {
           : '<span class="dish-card-placeholder" aria-hidden="true">🍽️</span>';
 
         const isSaved = favoriteIds.has(dish.idMeal);
+        const recipeCountryQuery = countryFallback
+          ? `?country=${encodeURIComponent(countryFallback)}`
+          : "";
 
         return `
           <div class="dish-card">
-            <a class="dish-card-link" href="#/recipe/${encodeURIComponent(dish.idMeal)}">
+            <a class="dish-card-link" href="#/recipe/${encodeURIComponent(dish.idMeal)}${recipeCountryQuery}">
               ${image}
               <span class="dish-card-name">${escapeHTML(dish.strMeal)}</span>
             </a>
@@ -152,10 +171,28 @@ export function mountCuisinePage(root, area, countryFallback = "") {
     }
 
     try {
-      const isSaved = toggleFavorite(dish, sourceArea);
-      syncFavoriteButton(button, isSaved, dish.strMeal);
+      const isSaved = toggleFavorite(dish, sourceArea, countryFallback);
+      syncFavoriteButton(button, isSaved, dish.strMeal, isSaved);
+      let countryRecorded = false;
+      if (isSaved) {
+        try {
+          countryRecorded = recordCountryCooked(
+            typeof dish.strArea === "string" ? dish.strArea : sourceArea,
+            countryFallback,
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          favoriteStatus.textContent = `Favorite saved, but passport progress could not be updated: ${message}`;
+          return;
+        }
+      }
+
       favoriteStatus.textContent = isSaved
-        ? `${dish.strMeal} added to favorites.`
+        ? `${dish.strMeal} added to favorites${
+            countryRecorded
+              ? " and passport."
+              : ", but its country could not be identified."
+          }`
         : `${dish.strMeal} removed from favorites.`;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -208,7 +245,8 @@ export function mountCuisinePage(root, area, countryFallback = "") {
   }
 
   async function applyCategory(category, requestId) {
-    status.textContent = `Loading ${category} dishes...`;
+    setStatus(status, `Loading ${category} dishes...`);
+    renderSkeletonCards(dishGrid);
 
     try {
       const categoryDishes = await getCategoryDishes(category);
@@ -229,12 +267,20 @@ export function mountCuisinePage(root, area, countryFallback = "") {
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      status.textContent = `Could not filter ${area} dishes by ${category}: ${message}`;
+      dishGrid.setAttribute("aria-busy", "false");
+      dishGrid.replaceChildren();
+      showRetryableError(
+        status,
+        `Could not filter ${area} dishes by ${category}: ${message}`,
+        () => applyCategory(category, ++resultsRequestId),
+        `Retry filtering ${category} dishes`,
+      );
     }
   }
 
   async function applySearch(searchTerm, requestId) {
-    status.textContent = `Searching for "${searchTerm}"...`;
+    setStatus(status, `Searching for "${searchTerm}"...`);
+    renderSkeletonCards(dishGrid);
 
     try {
       const result = await searchDishes(searchTerm);
@@ -276,7 +322,14 @@ export function mountCuisinePage(root, area, countryFallback = "") {
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      status.textContent = `Could not search dishes: ${message}`;
+      dishGrid.setAttribute("aria-busy", "false");
+      dishGrid.replaceChildren();
+      showRetryableError(
+        status,
+        `Could not search dishes: ${message}`,
+        () => applySearch(searchTerm, ++resultsRequestId),
+        "Retry dish search",
+      );
     }
   }
 
@@ -324,7 +377,11 @@ export function mountCuisinePage(root, area, countryFallback = "") {
       return;
     }
 
-    status.textContent = `Waiting to search for "${activeSearchTerm}"...`;
+    if (!isDataLoaded) {
+      return;
+    }
+
+    setStatus(status, `Waiting to search for "${activeSearchTerm}"...`);
     searchTimeoutId = window.setTimeout(() => {
       searchTimeoutId = null;
       if (!isMounted || requestId !== resultsRequestId) {
@@ -349,12 +406,15 @@ export function mountCuisinePage(root, area, countryFallback = "") {
       return;
     }
 
-    window.location.hash = `#/recipe/${encodeURIComponent(dish.idMeal)}`;
+    const countryQuery = countryFallback
+      ? `?country=${encodeURIComponent(countryFallback)}`
+      : "";
+    window.location.hash = `#/recipe/${encodeURIComponent(dish.idMeal)}${countryQuery}`;
   }
 
   async function loadDishes() {
-    status.textContent = `Loading ${area} dishes...`;
-    dishGrid.replaceChildren();
+    setStatus(status, `Loading ${area} dishes...`);
+    renderSkeletonCards(dishGrid);
 
     try {
       const [result, categoryResult] = await Promise.all([
@@ -427,7 +487,14 @@ export function mountCuisinePage(root, area, countryFallback = "") {
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      status.textContent = `Could not load ${area} dishes: ${message}`;
+      dishGrid.setAttribute("aria-busy", "false");
+      dishGrid.replaceChildren();
+      showRetryableError(
+        status,
+        `Could not load ${area} dishes: ${message}`,
+        loadDishes,
+        `Retry loading ${area} dishes`,
+      );
     }
   }
 

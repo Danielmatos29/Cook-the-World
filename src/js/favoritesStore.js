@@ -1,5 +1,5 @@
-import { getCountryCodeByName } from "./countries.js";
-import { getCountryCodeForCuisine } from "./cuisineMap.js";
+/** Validates and persists the user's saved recipe records. */
+import { getCountryCodeForArea } from "./cuisineMap.js";
 import { get as getStoredValue, set as setStoredValue } from "./storage.js";
 
 const FAVORITES_KEY = "cook-the-world:favorites";
@@ -12,15 +12,12 @@ function isFavoriteRecord(value) {
     typeof value.strMeal === "string" &&
     typeof value.strMealThumb === "string" &&
     typeof value.strArea === "string" &&
-    typeof value.countryCode === "string"
+    typeof value.countryCode === "string" &&
+    (value.strCountry === undefined || typeof value.strCountry === "string")
   );
 }
 
-export function getCountryCodeForArea(area) {
-  const cuisineCode = getCountryCodeForCuisine(area);
-  return cuisineCode === "Unknown" ? getCountryCodeByName(area) : cuisineCode;
-}
-
+/** Return validated favorites, or throw when saved data is malformed. */
 export function getFavorites() {
   const saved = getStoredValue(FAVORITES_KEY);
   if (saved === null) {
@@ -34,11 +31,13 @@ export function getFavorites() {
   return saved;
 }
 
+/** Check whether a recipe ID is already saved. */
 export function hasFavorite(idMeal) {
   return getFavorites().some((favorite) => favorite.idMeal === idMeal);
 }
 
-export function toggleFavorite(meal, cuisine = "") {
+/** Save a recipe or remove it if already present; return the new saved state. */
+export function toggleFavorite(meal, cuisine = "", countryFallback = "") {
   if (
     !meal ||
     typeof meal.idMeal !== "string" ||
@@ -65,18 +64,23 @@ export function toggleFavorite(meal, cuisine = "") {
     typeof meal.strArea === "string" && meal.strArea.trim()
       ? meal.strArea.trim()
       : cuisine;
+  const country =
+    countryFallback ||
+    (typeof meal.strCountry === "string" ? meal.strCountry : "");
   const favorite = {
     idMeal: meal.idMeal,
     strMeal: meal.strMeal,
     strMealThumb:
       typeof meal.strMealThumb === "string" ? meal.strMealThumb : "",
     strArea: area,
-    countryCode: getCountryCodeForArea(area),
+    strCountry: country,
+    countryCode: getCountryCodeForArea(area, country),
   };
   setStoredValue(FAVORITES_KEY, [...favorites, favorite]);
   return true;
 }
 
+/** Remove a saved recipe and return the updated list. */
 export function removeFavorite(idMeal) {
   const favorites = getFavorites();
   const updatedFavorites = favorites.filter(

@@ -1,9 +1,11 @@
+/** Builds the responsive country profile panel from REST Countries data. */
 import {
   fetchCountry,
   getCountryCodeByName,
   getCountryFlagEmoji,
 } from "./countries.js";
 import { getCountryCodeForCuisine } from "./cuisineMap.js";
+import { setStatus, showRetryableError } from "./uiStates.js";
 
 function createField(label, value) {
   const container = document.createElement("div");
@@ -15,6 +17,29 @@ function createField(label, value) {
   return container;
 }
 
+function createProfileSkeleton() {
+  const skeleton = document.createElement("div");
+  const flag = document.createElement("span");
+  skeleton.className = "country-profile-skeleton";
+  skeleton.setAttribute("aria-hidden", "true");
+  flag.className = "country-profile-skeleton-flag skeleton-shimmer";
+  skeleton.append(flag);
+
+  for (let index = 0; index < 4; index += 1) {
+    const field = document.createElement("div");
+    const label = document.createElement("span");
+    const value = document.createElement("span");
+    field.className = "country-profile-skeleton-field";
+    label.className = "skeleton-shimmer";
+    value.className = "skeleton-shimmer";
+    field.append(label, value);
+    skeleton.append(field);
+  }
+
+  return skeleton;
+}
+
+/** Mount the profile for a cuisine and return a guard for pending requests. */
 export function mountCountryProfile(root, cuisine, countryFallback = "") {
   const panel = root.querySelector("[data-country-profile]");
   if (!panel) {
@@ -25,6 +50,7 @@ export function mountCountryProfile(root, cuisine, countryFallback = "") {
   const heading = document.createElement("summary");
   const content = document.createElement("div");
   const status = document.createElement("p");
+  const skeleton = createProfileSkeleton();
   const profile = document.createElement("div");
   const flag = document.createElement("span");
   const name = document.createElement("h2");
@@ -39,11 +65,12 @@ export function mountCountryProfile(root, cuisine, countryFallback = "") {
   status.setAttribute("aria-live", "polite");
   profile.className = "country-profile-data";
   profile.hidden = true;
+  skeleton.hidden = true;
   flag.className = "country-profile-flag";
   name.className = "country-profile-name";
   fields.className = "country-profile-fields";
   profile.append(flag, name, fields);
-  content.append(status, profile);
+  content.append(status, skeleton, profile);
   details.append(heading, content);
   panel.replaceChildren(details);
 
@@ -56,11 +83,16 @@ export function mountCountryProfile(root, cuisine, countryFallback = "") {
     }
 
     if (countryCode === "Unknown") {
-      status.textContent = `Country profile is unavailable for ${cuisine || "this cuisine"}.`;
+      setStatus(
+        status,
+        `Country profile is unavailable for ${cuisine || "this cuisine"}.`,
+      );
       return;
     }
 
-    status.textContent = "Loading country profile...";
+    setStatus(status, "Loading country profile...");
+    skeleton.hidden = false;
+    profile.hidden = true;
 
     try {
       const country = await fetchCountry(countryCode);
@@ -100,15 +132,22 @@ export function mountCountryProfile(root, cuisine, countryFallback = "") {
             : "Not available",
         ),
       );
+      skeleton.hidden = true;
       profile.hidden = false;
-      status.textContent = "";
+      setStatus(status, "");
     } catch (error) {
       if (!isMounted) {
         return;
       }
 
       const message = error instanceof Error ? error.message : String(error);
-      status.textContent = `Country profile could not be loaded: ${message}`;
+      skeleton.hidden = true;
+      showRetryableError(
+        status,
+        `Country profile could not be loaded: ${message}`,
+        loadProfile,
+        "Retry loading country profile",
+      );
     }
   }
 
